@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from solguard_ev.cli import build_demo_quotes
+from solguard_ev.cli import build_demo_quotes, build_full_demo_quotes
 from solguard_ev.core import (
     DEFAULT_BENCHMARK_SNAPSHOT,
     NetworkFeeSnapshot,
@@ -23,8 +23,10 @@ from solguard_ev.core import (
     fmt_usd,
     naive_float_quote_usd,
 )
+from solguard_ev.jupiter import load_jupiter_v6_quote_file, parse_jupiter_v6_quote
 from solguard_ev.report import write_dashboard_html
 from solguard_ev.rpc import fetch_mainnet_snapshot
+from solguard_ev.session import SessionConfig, SessionDrawdownGuard
 
 
 class SolGuardEVTests(unittest.TestCase):
@@ -205,6 +207,240 @@ class SolGuardEVTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             with self.assertRaises(ValueError):
                 write_dashboard_html([], Path(tmpdir) / "empty.html")
+
+    def test_jito_overtip_blocks_micro_trade(self) -> None:
+        quote = TradeQuoteInput(
+            label="Jito Over-Tip",
+            notional_usd=Decimal("20.00"),
+            gross_edge_bps=Decimal("80"),
+            surface_slippage_bps=Decimal("10"),
+            multihop_drag_bps=Decimal("14"),
+            new_ata_count=0,
+            jito_tip_lamports=1_500_000,
+            mev_exposure_bps=Decimal("20"),
+            route_mode="jito_bundle",
+        )
+        res = evaluate_trade(quote, DEFAULT_BENCHMARK_SNAPSHOT)
+        self.assertEqual(res.decision, "BLOCKED")
+        self.assertEqual(res.selected_route, "jito_bundle")
+        self.assertIn("JITO_TIP_EXCEEDS_EDGE", res.reason_codes)
+        self.assertIn("NEGATIVE_NET_EV", res.reason_codes)
+        self.assertEqual(res.jito_tip_usd, Decimal("0.22500"))
+        self.assertLess(res.true_net_ev_usd, Decimal("0"))
+
+    def test_public_mev_sandwich_risk_blocks_standard_route(self) -> None:
+        quote = TradeQuoteInput(
+            label="Public MEV Sandwich",
+            notional_usd=Decimal("30.00"),
+            gross_edge_bps=Decimal("65"),
+            surface_slippage_bps=Decimal("15"),
+            multihop_drag_bps=Decimal("16"),
+            compute_units_per_tx=180_000,
+            new_ata_count=0,
+            mev_exposure_bps=Decimal("42"),
+            route_mode="standard",
+        )
+        res = evaluate_trade(quote, DEFAULT_BENCHMARK_SNAPSHOT)
+        self.assertEqual(res.decision, "BLOCKED")
+        self.assertEqual(res.selected_route, "standard")
+        self.assertIn("MEV_SANDWICH_RISK_EXCEEDS_EDGE", res.reason_codes)
+        self.assertGreater(res.mev_risk_usd, Decimal("0.12"))
+
+    def test_auto_route_selects_jito_when_mev_exceeds_tip_and_computes_breakeven(self) -> None:
+        _, _, _, jito_auto = build_full_demo_quotes()
+        res = evaluate_trade(jito_auto, DEFAULT_BENCHMARK_SNAPSHOT)
+        self.assertEqual(res.decision, "PASSED")
+        self.assertEqual(res.selected_route, "jito_bundle")
+        self.assertEqual(res.mev_risk_usd, Decimal("0"))
+        self.assertEqual(res.jito_tip_usd, Decimal("0.0225"))
+        self.assertEqual(res.mev_savings_usd, Decimal("0.1350"))
+        self.assertIsNotNone(res.jito_breakeven_notional_usd)
+        self.assertEqual(
+            res.jito_breakeven_notional_usd.quantize(Decimal("0.01")),
+            Decimal("6.43"),
+        )
+        self.assertIn("JITO_ROUTE_SELECTED_SAVES_MEV", res.reason_codes)
+        self.assertEqual(fmt_usd(res.true_net_ev_usd), "+$0.27")
+
+    def test_auto_route_keeps_standard_below_jito_breakeven_notional(self) -> None:
+        quote = TradeQuoteInput(
+            label="Tiny Notional Below Jito Breakeven",
+            notional_usd=Decimal("10.00"),
+            gross_edge_bps=Decimal("180"),
+            surface_slippage_bps=Decimal("10"),
+            multihop_drag_bps=Decimal("10"),
+            new_ata_count=0,
+            jito_tip_lamports=500_000,  # $0.075 tip
+            mev_exposure_bps=Decimal("25"),  # $0.025 MEV risk -> standard cheaper
+            route_mode="auto",
+        )
+        res = evaluate_trade(quote, DEFAULT_BENCHMARK_SNAPSHOT)
+        self.assertEqual(res.selected_route, "standard")
+        self.assertEqual(res.jito_tip_usd, Decimal("0"))
+        self.assertEqual(res.mev_risk_usd, Decimal("0.0250"))
+        self.assertEqual(res.decision, "PASSED")
+
+    def test_invalid_jito_or_route_mode_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            TradeQuoteInput("Bad Tip", Decimal("20"), Decimal("80"), Decimal("10"), jito_tip_lamports=-1)
+        with self.assertRaises(ValueError):
+            TradeQuoteInput("Bad MEV", Decimal("20"), Decimal("80"), Decimal("10"), mev_exposure_bps=Decimal("-5"))
+        with self.assertRaises(ValueError):
+            TradeQuoteInput("Bad Route", Decimal("20"), Decimal("80"), Decimal("10"), route_mode="private_rpc")
+
+    def test_jupiter_v6_quote_parser_extracts_hops_cu_slippage_and_notional(self) -> None:
+        sample_path = ROOT / "examples" / "jupiter_v6_quote_sample.json"
+        quote, summary = load_jupiter_v6_quote_file(
+            sample_path,
+            gross_edge_bps=Decimal("60"),
+            jito_tip_lamports=250_000,
+            route_mode="auto",
+        )
+        self.assertEqual(summary.hop_count, 3)
+        self.assertEqual(summary.amm_labels, ("Whirlpool", "Raydium CLMM", "Meteora DLMM"))
+        self.assertEqual(summary.estimated_cu, 315_000)
+        self.assertEqual(quote.notional_usd, Decimal("25"))
+        self.assertEqual(quote.surface_slippage_bps, Decimal("22.00"))
+        self.assertEqual(quote.multihop_drag_bps, Decimal("22"))
+        self.assertEqual(quote.mev_exposure_bps, Decimal("28.00"))
+        res = evaluate_trade(quote, DEFAULT_BENCHMARK_SNAPSHOT)
+        self.assertEqual(res.decision, "BLOCKED")
+        self.assertEqual(res.selected_route, "jito_bundle")
+
+    def test_jupiter_v6_quote_parser_rejects_malformed_or_zero_amounts(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_jupiter_v6_quote({"inAmount": "1000"}, gross_edge_bps=Decimal("50"))
+        with self.assertRaises(ValueError):
+            parse_jupiter_v6_quote(
+                {"inAmount": "0", "outAmount": "100", "slippageBps": 50, "routePlan": [{"swapInfo": {"label": "Whirlpool"}}]},
+                gross_edge_bps=Decimal("50"),
+            )
+        with self.assertRaises(ValueError):
+            parse_jupiter_v6_quote(
+                {"inAmount": "1000000", "outAmount": "100", "slippageBps": 50, "routePlan": []},
+                gross_edge_bps=Decimal("50"),
+            )
+
+    def test_session_drawdown_guard_blocks_bad_trade_without_tripping_streak(self) -> None:
+        blocked_q, passed_q = build_demo_quotes()
+        guard = SessionDrawdownGuard(
+            SessionConfig(
+                starting_bankroll_usd=Decimal("50.00"),
+                max_drawdown_usd=Decimal("2.50"),
+                max_consecutive_losses=2,
+            )
+        )
+        r1 = guard.evaluate_and_step(blocked_q, DEFAULT_BENCHMARK_SNAPSHOT)
+        self.assertEqual(r1.gate_decision, "BLOCKED")
+        self.assertFalse(r1.executed)
+        self.assertEqual(guard.consecutive_losses, 0)
+        self.assertEqual(guard.equity_usd, Decimal("50.00"))
+
+        r2 = guard.evaluate_and_step(passed_q, DEFAULT_BENCHMARK_SNAPSHOT)
+        self.assertEqual(r2.gate_decision, "PASSED")
+        self.assertTrue(r2.executed)
+        self.assertFalse(guard.halted)
+        self.assertGreater(guard.equity_usd, Decimal("50.30"))
+
+    def test_session_drawdown_guard_halts_on_max_drawdown_usd(self) -> None:
+        _, passed_q = build_demo_quotes()
+        guard = SessionDrawdownGuard(
+            SessionConfig(
+                starting_bankroll_usd=Decimal("50.00"),
+                max_drawdown_usd=Decimal("2.50"),
+                max_consecutive_losses=5,
+            )
+        )
+        r1 = guard.evaluate_and_step(passed_q, DEFAULT_BENCHMARK_SNAPSHOT, realized_pnl_override=Decimal("-1.40"))
+        self.assertTrue(r1.executed)
+        self.assertFalse(guard.halted)
+        r2 = guard.evaluate_and_step(passed_q, DEFAULT_BENCHMARK_SNAPSHOT, realized_pnl_override=Decimal("-1.35"))
+        self.assertTrue(r2.executed)
+        self.assertTrue(guard.halted)
+        self.assertEqual(guard.halt_reason, "SESSION_MAX_DRAWDOWN_USD_BREACHED")
+        r3 = guard.evaluate_and_step(passed_q, DEFAULT_BENCHMARK_SNAPSHOT)
+        self.assertEqual(r3.gate_decision, "HALTED")
+        self.assertFalse(r3.executed)
+        self.assertTrue(r3.halted_before_trade)
+        self.assertIn("CIRCUIT_BREAKER_HALTED", r3.reason_codes)
+
+    def test_session_drawdown_guard_halts_on_consecutive_loss_streak(self) -> None:
+        _, passed_q = build_demo_quotes()
+        guard = SessionDrawdownGuard(
+            SessionConfig(
+                starting_bankroll_usd=Decimal("50.00"),
+                max_drawdown_usd=Decimal("10.00"),
+                max_drawdown_pct=Decimal("20.0"),
+                max_consecutive_losses=2,
+            )
+        )
+        guard.evaluate_and_step(passed_q, DEFAULT_BENCHMARK_SNAPSHOT, realized_pnl_override=Decimal("-0.20"))
+        self.assertFalse(guard.halted)
+        guard.evaluate_and_step(passed_q, DEFAULT_BENCHMARK_SNAPSHOT, realized_pnl_override=Decimal("-0.25"))
+        self.assertTrue(guard.halted)
+        self.assertEqual(guard.halt_reason, "MAX_CONSECUTIVE_LOSSES_BREACHED")
+
+    def test_cli_jupiter_quote_demo_full_and_session_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            html_out = Path(tmpdir) / "full_panel.html"
+            demo_proc = subprocess.run(
+                [sys.executable, "-m", "solguard_ev", "demo", "--full", "--json", "--export-html", str(html_out)],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            demo_payload = json.loads(demo_proc.stdout)
+            self.assertEqual(len(demo_payload), 4)
+            self.assertEqual(demo_payload[2]["decision"], "BLOCKED")
+            self.assertEqual(demo_payload[3]["decision"], "PASSED")
+            self.assertEqual(demo_payload[3]["selected_route"], "jito_bundle")
+            html_text = html_out.read_text(encoding="utf-8")
+            self.assertIn("SolGuard EV v0.2", html_text)
+            self.assertIn("JITO BUNDLE", html_text)
+
+            jup_proc = subprocess.run(
+                [
+                    sys.executable, "-m", "solguard_ev", "check",
+                    "--jupiter-quote", str(ROOT / "examples" / "jupiter_v6_quote_sample.json"),
+                    "--gross-edge-bps", "60",
+                    "--jito-tip-lamports", "250000",
+                    "--route-mode", "auto",
+                    "--json",
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            jup_payload = json.loads(jup_proc.stdout)
+            self.assertEqual(jup_payload[0]["jupiter_route"]["hop_count"], 3)
+            self.assertEqual(jup_payload[0]["decision"], "BLOCKED")
+
+            sess_proc = subprocess.run(
+                [sys.executable, "-m", "solguard_ev", "session", "--stress-losses", "--json"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            sess_payload = json.loads(sess_proc.stdout)
+            self.assertTrue(sess_payload["summary"]["halted"])
+            self.assertEqual(sess_payload["summary"]["halt_reason"], "SESSION_MAX_DRAWDOWN_USD_BREACHED")
+
+    def test_twelve_trade_replay_experiment_lifts_pnl(self) -> None:
+        exp_dir = str(ROOT / "experiments")
+        if exp_dir not in sys.path:
+            sys.path.insert(0, exp_dir)
+        from experiments.naive_vs_guarded import run_experiment
+
+        out = run_experiment()
+        self.assertEqual(out["total_trades"], 12)
+        self.assertEqual(out["blocked_traps"], 8)
+        self.assertEqual(out["guarded_executed"], 4)
+        self.assertEqual(fmt_usd(out["naive_realized"]), "+$0.39")
+        self.assertEqual(fmt_usd(out["guarded_realized"]), "+$1.24")
+        self.assertTrue(out["session_stress_summary"]["halted"])
 
 
 if __name__ == "__main__":

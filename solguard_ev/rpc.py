@@ -33,7 +33,7 @@ def _post_jsonrpc(endpoint: str, method: str, params: list[Any], timeout: float)
         data=payload,
         headers={
             "Content-Type": "application/json",
-            "User-Agent": "solguard-ev/0.2 (+https://github.com/moxingddyp/solguard-ev)",
+            "User-Agent": "solguard-ev/0.2 (+https://github.com/superteam-vn-winter-challenge)",
         },
         method="POST",
     )

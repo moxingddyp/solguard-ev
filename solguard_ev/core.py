@@ -13,6 +13,7 @@ BASE_SIGNATURE_LAMPORTS = 5_000
 SPL_TOKEN_ACCOUNT_BYTES = 165
 USD_CENT = Decimal("0.01")
 USD_MICRO = Decimal("0.0001")
+VALID_ROUTE_MODES: tuple[str, ...] = ("standard", "jito_bundle", "auto")
 
 
 def _d(value: Decimal | int | str | float) -> Decimal:
@@ -67,6 +68,9 @@ class TradeQuoteInput:
     new_ata_count: int = 1
     ata_reclaimable: bool = False
     min_net_ev_usd: Decimal = Decimal("0.01")
+    jito_tip_lamports: int = 0
+    mev_exposure_bps: Decimal = Decimal("0")
+    route_mode: str = "standard"
 
     def __post_init__(self) -> None:
         if _d(self.notional_usd) <= 0:
@@ -77,6 +81,12 @@ class TradeQuoteInput:
             raise ValueError("risk_buffer_bps cannot be negative")
         if self.compute_units_per_tx < 0 or self.tx_count < 1 or self.new_ata_count < 0:
             raise ValueError("invalid transaction or ATA count")
+        if self.jito_tip_lamports < 0:
+            raise ValueError("jito_tip_lamports cannot be negative")
+        if _d(self.mev_exposure_bps) < 0:
+            raise ValueError("mev_exposure_bps cannot be negative")
+        if self.route_mode not in VALID_ROUTE_MODES:
+            raise ValueError(f"route_mode must be one of {VALID_ROUTE_MODES}")
 
 
 @dataclass(frozen=True)
@@ -99,6 +109,11 @@ class SolGuardResult:
     true_net_ev_usd: Decimal
     net_ev_bps: Decimal
     snapshot: NetworkFeeSnapshot
+    jito_tip_usd: Decimal = Decimal("0")
+    mev_risk_usd: Decimal = Decimal("0")
+    selected_route: str = "standard"
+    jito_breakeven_notional_usd: Decimal | None = None
+    mev_savings_usd: Decimal = Decimal("0")
 
     def to_dict(self) -> dict[str, Any]:
         raw = asdict(self)
@@ -160,7 +175,46 @@ def evaluate_trade(
     multihop_drag_usd = notional * (_d(quote.multihop_drag_bps) / BPS_DIVISOR)
     risk_buffer_usd = notional * (_d(quote.risk_buffer_bps) / BPS_DIVISOR)
 
-    total_hidden = base_fee_usd + priority_fee_usd + ata_rent_usd + multihop_drag_usd + risk_buffer_usd
+    raw_jito_tip_usd = _lamports_to_usd(Decimal(quote.jito_tip_lamports), snapshot.sol_price_usd)
+    mev_rate = _d(quote.mev_exposure_bps) / BPS_DIVISOR
+    raw_mev_risk_usd = notional * mev_rate
+    jito_breakeven_notional_usd = (
+        (raw_jito_tip_usd / mev_rate)
+        if quote.jito_tip_lamports > 0 and mev_rate > 0
+        else None
+    )
+
+    if quote.route_mode == "standard":
+        selected_route = "standard"
+        jito_tip_usd = Decimal("0")
+        mev_risk_usd = raw_mev_risk_usd
+        mev_savings_usd = Decimal("0")
+    elif quote.route_mode == "jito_bundle":
+        selected_route = "jito_bundle"
+        jito_tip_usd = raw_jito_tip_usd
+        mev_risk_usd = Decimal("0")
+        mev_savings_usd = max(Decimal("0"), raw_mev_risk_usd - raw_jito_tip_usd)
+    else:  # auto: compare Jito bundle tip vs expected public-mempool sandwich MEV
+        if quote.jito_tip_lamports > 0 and raw_mev_risk_usd > raw_jito_tip_usd:
+            selected_route = "jito_bundle"
+            jito_tip_usd = raw_jito_tip_usd
+            mev_risk_usd = Decimal("0")
+            mev_savings_usd = raw_mev_risk_usd - raw_jito_tip_usd
+        else:
+            selected_route = "standard"
+            jito_tip_usd = Decimal("0")
+            mev_risk_usd = raw_mev_risk_usd
+            mev_savings_usd = Decimal("0")
+
+    total_hidden = (
+        base_fee_usd
+        + priority_fee_usd
+        + ata_rent_usd
+        + multihop_drag_usd
+        + risk_buffer_usd
+        + jito_tip_usd
+        + mev_risk_usd
+    )
     true_net_ev = naive_quote - total_hidden
     net_ev_bps = (true_net_ev / notional) * BPS_DIVISOR
 
@@ -168,6 +222,10 @@ def evaluate_trade(
     if true_net_ev <= 0:
         if ata_rent_usd > 0 and (ata_rent_usd + priority_fee_usd) >= naive_quote:
             reasons.append("ATA_RENT_AND_PRIORITY_FEE_EXCEED_EDGE")
+        elif jito_tip_usd > 0 and (jito_tip_usd + priority_fee_usd + base_fee_usd) >= naive_quote:
+            reasons.append("JITO_TIP_EXCEEDS_EDGE")
+        elif mev_risk_usd > 0 and (mev_risk_usd + multihop_drag_usd) >= naive_quote:
+            reasons.append("MEV_SANDWICH_RISK_EXCEEDS_EDGE")
         elif priority_fee_usd + base_fee_usd >= naive_quote:
             reasons.append("PRIORITY_FEE_EXCEEDS_EDGE")
         elif multihop_drag_usd >= naive_quote:
@@ -179,6 +237,8 @@ def evaluate_trade(
         decision = "BLOCKED"
     else:
         reasons.append("NET_EV_POSITIVE_CLEARS_FLOOR")
+        if quote.route_mode == "auto" and selected_route == "jito_bundle" and mev_savings_usd > 0:
+            reasons.append("JITO_ROUTE_SELECTED_SAVES_MEV")
         decision = "PASSED"
 
     return SolGuardResult(
@@ -198,6 +258,11 @@ def evaluate_trade(
         true_net_ev_usd=true_net_ev,
         net_ev_bps=net_ev_bps,
         snapshot=snapshot,
+        jito_tip_usd=jito_tip_usd,
+        mev_risk_usd=mev_risk_usd,
+        selected_route=selected_route,
+        jito_breakeven_notional_usd=jito_breakeven_notional_usd,
+        mev_savings_usd=mev_savings_usd,
     )
 
 

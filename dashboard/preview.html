@@ -3,27 +3,26 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>SolGuard EV — Pre-Sign Diagnostic Console</title>
+<title>SolGuard EV v0.2 — Pre-Sign Diagnostic Console</title>
 <style>
   :root {
-    --bg: #070B12;
-    --panel: #0E1522;
-    --panel-2: #121C2D;
+    --bg: #07090F;
+    --panel: #0E131F;
+    --panel-2: #121A2B;
     --border: #22304A;
-    --text: #E9F0FF;
-    --muted: #8FA3C4;
-    --sol-green: #14F195;
-    --sol-purple: #9945FF;
-    --cyan: #22D3EE;
-    --red: #FF4D6D;
-    --amber: #F5B841;
+    --text: #F1F5F9;
+    --muted: #94A3B8;
+    --sol-green: #10B981;
+    --cyan: #38BDF8;
+    --red: #EF4444;
+    --amber: #F59E0B;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    padding: 28px 36px;
-    background: radial-gradient(circle at 12% 0%, rgba(153,69,255,0.16), transparent 42%),
-                radial-gradient(circle at 88% 8%, rgba(20,241,149,0.12), transparent 40%),
+    padding: 20px 28px;
+    background: radial-gradient(circle at 12% 0%, rgba(56,189,248,0.12), transparent 42%),
+                radial-gradient(circle at 88% 8%, rgba(16,185,129,0.10), transparent 40%),
                 var(--bg);
     color: var(--text);
     font-family: "Ubuntu Sans", "Noto Sans", "Liberation Sans", sans-serif;
@@ -35,62 +34,63 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding-bottom: 18px;
+    padding-bottom: 14px;
     border-bottom: 1px solid var(--border);
-    margin-bottom: 22px;
+    margin-bottom: 16px;
   }
   .brand {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
   }
   .logo {
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
     border-radius: 10px;
-    background: linear-gradient(135deg, var(--sol-purple), var(--sol-green));
+    background: linear-gradient(135deg, var(--cyan), var(--sol-green));
     display: grid;
     place-items: center;
     font-weight: 800;
     color: #061019;
-    font-size: 20px;
+    font-size: 18px;
   }
-  h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
-  .subtitle { color: var(--muted); font-size: 14px; margin-top: 3px; }
-  .pill-row { display: flex; gap: 10px; align-items: center; }
+  h1 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .pill-row { display: flex; gap: 8px; align-items: center; }
   .pill {
-    padding: 7px 12px;
+    padding: 6px 11px;
     border-radius: 999px;
     background: var(--panel);
     border: 1px solid var(--border);
-    font-size: 13px;
+    font-size: 12px;
     color: var(--cyan);
   }
   .telemetry {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 14px;
-    margin-bottom: 22px;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    margin-bottom: 16px;
   }
   .stat {
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 14px 16px;
+    padding: 11px 14px;
   }
-  .stat-k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
-  .stat-v { font-size: 22px; font-weight: 700; margin-top: 6px; }
+  .stat-k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .stat-v { font-size: 19px; font-weight: 700; margin-top: 4px; }
+  .stat-sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
-    gap: 20px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
   }
   .card {
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 20px 22px;
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    border-radius: 14px;
+    padding: 15px 18px;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
   }
   .card-block { border-top: 4px solid var(--red); }
   .card-pass { border-top: 4px solid var(--sol-green); }
@@ -98,54 +98,68 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-bottom: 16px;
+    margin-bottom: 11px;
   }
-  .eyebrow { color: var(--muted); font-size: 11px; letter-spacing: 0.08em; }
-  .card h2 { margin: 4px 0 0; font-size: 19px; }
+  .eyebrow { color: var(--muted); font-size: 11px; letter-spacing: 0.07em; display: flex; align-items: center; gap: 6px; }
+  .route-tag {
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-weight: 700;
+    font-size: 10px;
+  }
+  .route-jito { background: rgba(56,189,248,0.16); color: var(--cyan); border: 1px solid rgba(56,189,248,0.4); }
+  .route-std { background: rgba(148,163,184,0.14); color: var(--muted); border: 1px solid rgba(148,163,184,0.3); }
+  .card h2 { margin: 4px 0 0; font-size: 16px; }
   .badge {
-    padding: 6px 12px;
-    border-radius: 8px;
+    padding: 5px 10px;
+    border-radius: 7px;
     font-weight: 800;
-    font-size: 13px;
+    font-size: 12px;
     letter-spacing: 0.06em;
   }
-  .badge-block { background: rgba(255,77,109,0.16); color: var(--red); border: 1px solid rgba(255,77,109,0.45); }
-  .badge-pass { background: rgba(20,241,149,0.15); color: var(--sol-green); border: 1px solid rgba(20,241,149,0.45); }
+  .badge-block { background: rgba(239,68,68,0.16); color: var(--red); border: 1px solid rgba(239,68,68,0.45); }
+  .badge-pass { background: rgba(16,185,129,0.15); color: var(--sol-green); border: 1px solid rgba(16,185,129,0.45); }
   .compare-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-bottom: 16px;
+    gap: 10px;
+    margin-bottom: 10px;
   }
   .metric-box {
     background: var(--panel-2);
     border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 12px 14px;
+    border-radius: 10px;
+    padding: 9px 12px;
   }
   .metric-box-focus { border-color: #36507A; }
-  .metric-label { color: var(--muted); font-size: 12px; }
-  .metric-val { font-size: 32px; font-weight: 800; margin: 4px 0; }
-  .metric-sub { color: var(--muted); font-size: 12px; }
+  .metric-label { color: var(--muted); font-size: 11px; }
+  .metric-val { font-size: 25px; font-weight: 800; margin: 2px 0; }
+  .metric-sub { color: var(--muted); font-size: 11px; }
   .num-naive { color: var(--amber); }
   .num-block { color: var(--red); }
   .num-pass { color: var(--sol-green); }
-  .ledger { width: 100%; border-collapse: collapse; font-size: 14px; }
-  .ledger td { padding: 7px 4px; border-bottom: 1px dashed rgba(143,163,196,0.18); }
+  .ledger { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .ledger td { padding: 4.5px 3px; border-bottom: 1px dashed rgba(148,163,184,0.16); }
   .ledger td:last-child { text-align: right; }
   .pos { color: var(--sol-green); }
-  .neg { color: #FF8FA3; }
+  .neg { color: #FCA5A5; }
+  .warn { color: var(--amber); }
   .muted { color: var(--muted); }
-  .total-row td { border-bottom: none; padding-top: 10px; font-weight: 700; font-size: 15px; }
+  .total-row td { border-bottom: none; padding-top: 7px; font-weight: 700; font-size: 13.5px; }
   .reason-bar {
-    margin-top: 14px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    font-size: 12.5px;
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
     word-break: break-word;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
   }
-  .badge-block-bar { background: rgba(255,77,109,0.11); border: 1px solid rgba(255,77,109,0.35); color: #FFD2DA; }
-  .badge-pass-bar { background: rgba(20,241,149,0.10); border: 1px solid rgba(20,241,149,0.35); color: #C9FDE5; }
+  .meta-sub { font-size: 11px; opacity: 0.9; white-space: nowrap; }
+  .badge-block-bar { background: rgba(239,68,68,0.11); border: 1px solid rgba(239,68,68,0.35); color: #FFD2DA; }
+  .badge-pass-bar { background: rgba(16,185,129,0.10); border: 1px solid rgba(16,185,129,0.35); color: #C9FDE5; }
 </style>
 </head>
 <body>
@@ -153,8 +167,8 @@
     <div class="brand">
       <div class="logo mono">SG</div>
       <div>
-        <h1>SolGuard EV &mdash; Pre-Sign Net-EV Diagnostic Console</h1>
-        <div class="subtitle">Zero-dependency Decimal fee gate for Solana micro-capital ($10&ndash;$50 USDC) execution</div>
+        <h1>SolGuard EV v0.2 &mdash; Pre-Sign Net-EV &amp; Route Diagnostic Console</h1>
+        <div class="subtitle">Zero-dependency Decimal gate: ATA Rent + Scoped CU Fees + Jito/MEV Break-Even + Jupiter v6 + Drawdown Breaker</div>
       </div>
     </div>
     <div class="pill-row mono">
@@ -167,18 +181,27 @@
     <div class="stat">
       <div class="stat-k">SPL ATA Rent (165 B)</div>
       <div class="stat-v mono">0.00203928 SOL</div>
+      <div class="stat-sub">2,039,280 lamports</div>
     </div>
     <div class="stat">
       <div class="stat-k">Scoped Priority Fee</div>
       <div class="stat-v mono">100,000 &micro;L/CU</div>
+      <div class="stat-sub">USDC + Jupiter v6 p90</div>
     </div>
     <div class="stat">
       <div class="stat-k">Gate Summary</div>
-      <div class="stat-v mono"><span class="num-block">1 BLOCKED</span> / <span class="num-pass">1 PASSED</span></div>
+      <div class="stat-v mono"><span class="num-block">2 BLOCKED</span> / <span class="num-pass">2 PASSED</span></div>
+      <div class="stat-sub">MEV Saved: +$0.1350</div>
     </div>
     <div class="stat">
       <div class="stat-k">Hidden Loss Avoided</div>
-      <div class="stat-v mono num-pass">$0.21</div>
+      <div class="stat-v mono num-pass">$0.33</div>
+      <div class="stat-sub">Pre-sign traps blocked</div>
+    </div>
+    <div class="stat">
+      <div class="stat-k">Circuit Breaker</div>
+      <div class="stat-v mono num-pass">ARMED</div>
+      <div class="stat-sub mono">Eq $50.65 · DD $0.00/$2.50</div>
     </div>
   </section>
 
@@ -187,7 +210,7 @@
             <article class="card card-block">
               <div class="card-head">
                 <div>
-                  <div class="eyebrow">TRADE PRE-SIGN AUDIT</div>
+                  <div class="eyebrow">PRE-SIGN AUDIT &middot; <span class="route-tag route-std">STANDARD RPC</span></div>
                   <h2>Case A: $20 Micro-Arb (New SPL Token ATA)</h2>
                 </div>
                 <span class="badge badge-block">BLOCKED</span>
@@ -197,12 +220,12 @@
                 <div class="metric-box">
                   <div class="metric-label">v0.1 Naive Float Quote</div>
                   <div class="metric-val num-naive">+$0.14</div>
-                  <div class="metric-sub">Gross +$0.16 &minus; Surface Slip $0.0200</div>
+                  <div class="metric-sub">Gross +$0.16 &minus; Slip $0.0200</div>
                 </div>
                 <div class="metric-box metric-box-focus">
-                  <div class="metric-label">SolGuard True Net-EV</div>
+                  <div class="metric-label">SolGuard v0.2 Net-EV</div>
                   <div class="metric-val num-block">-$0.21</div>
-                  <div class="metric-sub">Notional $20.00 &middot; Net -104.7 bps</div>
+                  <div class="metric-sub">Notional $20.00 &middot; -104.7 bps</div>
                 </div>
               </div>
 
@@ -210,10 +233,10 @@
                 <tbody>
                   <tr><td>Gross Edge</td><td class="mono pos">+$0.1600</td></tr>
                   <tr><td>Surface AMM Slippage</td><td class="mono neg">&minus;$0.0200</td></tr>
-                  <tr><td>Solana Base Signatures</td><td class="mono neg">&minus;$0.0015</td></tr>
-                  <tr><td>Dynamic CU Priority Fee</td><td class="mono neg">&minus;$0.0060</td></tr>
+                  <tr><td>Solana Base + CU Priority</td><td class="mono neg">&minus;$0.0075</td></tr>
                   <tr><td>SPL ATA Rent Lock (165B)</td><td class="mono neg">&minus;$0.3059</td></tr>
-                  <tr><td>Multi-Hop / Round-Trip Drag</td><td class="mono neg">&minus;$0.0360</td></tr>
+                  <tr><td>Multi-Hop + Buffer Drag</td><td class="mono neg">&minus;$0.0360</td></tr>
+                  
                   
                   <tr class="total-row">
                     <td>True Post-Fee Net-EV</td>
@@ -223,14 +246,15 @@
               </table>
 
               <div class="reason-bar badge-block-bar">
-                <span class="mono">GATE REASON:</span> <code>ATA_RENT_AND_PRIORITY_FEE_EXCEED_EDGE, NEGATIVE_NET_EV</code>
+                <div><span class="mono">GATE:</span> <code>ATA_RENT_AND_PRIORITY_FEE_EXCEED_EDGE, NEGATIVE_NET_EV</code></div>
+                <div class="mono meta-sub">No Jito/MEV Split</div>
               </div>
             </article>
             
             <article class="card card-pass">
               <div class="card-head">
                 <div>
-                  <div class="eyebrow">TRADE PRE-SIGN AUDIT</div>
+                  <div class="eyebrow">PRE-SIGN AUDIT &middot; <span class="route-tag route-std">STANDARD RPC</span></div>
                   <h2>Case B: $50 Dislocation (Existing ATA)</h2>
                 </div>
                 <span class="badge badge-pass">PASSED</span>
@@ -240,12 +264,12 @@
                 <div class="metric-box">
                   <div class="metric-label">v0.1 Naive Float Quote</div>
                   <div class="metric-val num-naive">+$0.48</div>
-                  <div class="metric-sub">Gross +$0.55 &minus; Surface Slip $0.0750</div>
+                  <div class="metric-sub">Gross +$0.55 &minus; Slip $0.0750</div>
                 </div>
                 <div class="metric-box metric-box-focus">
-                  <div class="metric-label">SolGuard True Net-EV</div>
+                  <div class="metric-label">SolGuard v0.2 Net-EV</div>
                   <div class="metric-val num-pass">+$0.38</div>
-                  <div class="metric-sub">Notional $50.00 &middot; Net +76.1 bps</div>
+                  <div class="metric-sub">Notional $50.00 &middot; +76.1 bps</div>
                 </div>
               </div>
 
@@ -253,11 +277,11 @@
                 <tbody>
                   <tr><td>Gross Edge</td><td class="mono pos">+$0.5500</td></tr>
                   <tr><td>Surface AMM Slippage</td><td class="mono neg">&minus;$0.0750</td></tr>
-                  <tr><td>Solana Base Signatures</td><td class="mono neg">&minus;$0.0015</td></tr>
-                  <tr><td>Dynamic CU Priority Fee</td><td class="mono neg">&minus;$0.0030</td></tr>
+                  <tr><td>Solana Base + CU Priority</td><td class="mono neg">&minus;$0.0045</td></tr>
                   <tr><td>SPL ATA Rent Lock (165B)</td><td class="mono muted">$0.0000 (reused ATA)</td></tr>
-                  <tr><td>Multi-Hop / Round-Trip Drag</td><td class="mono neg">&minus;$0.0750</td></tr>
-                  <tr><td>Execution Risk Buffer</td><td class="mono neg">&minus;$0.0150</td></tr>
+                  <tr><td>Multi-Hop + Buffer Drag</td><td class="mono neg">&minus;$0.0900</td></tr>
+                  
+                  
                   <tr class="total-row">
                     <td>True Post-Fee Net-EV</td>
                     <td class="mono num-pass">+$0.3805 (+$0.38)</td>
@@ -266,7 +290,96 @@
               </table>
 
               <div class="reason-bar badge-pass-bar">
-                <span class="mono">GATE REASON:</span> <code>NET_EV_POSITIVE_CLEARS_FLOOR</code>
+                <div><span class="mono">GATE:</span> <code>NET_EV_POSITIVE_CLEARS_FLOOR</code></div>
+                <div class="mono meta-sub">No Jito/MEV Split</div>
+              </div>
+            </article>
+            
+            <article class="card card-block">
+              <div class="card-head">
+                <div>
+                  <div class="eyebrow">PRE-SIGN AUDIT &middot; <span class="route-tag route-jito">JITO BUNDLE</span></div>
+                  <h2>Case C: $20 Jito Over-Tip Trap (1.5M lamports)</h2>
+                </div>
+                <span class="badge badge-block">BLOCKED</span>
+              </div>
+
+              <div class="compare-grid">
+                <div class="metric-box">
+                  <div class="metric-label">v0.1 Naive Float Quote</div>
+                  <div class="metric-val num-naive">+$0.14</div>
+                  <div class="metric-sub">Gross +$0.16 &minus; Slip $0.0200</div>
+                </div>
+                <div class="metric-box metric-box-focus">
+                  <div class="metric-label">SolGuard v0.2 Net-EV</div>
+                  <div class="metric-val num-block">-$0.12</div>
+                  <div class="metric-sub">Notional $20.00 &middot; -60.2 bps</div>
+                </div>
+              </div>
+
+              <table class="ledger">
+                <tbody>
+                  <tr><td>Gross Edge</td><td class="mono pos">+$0.1600</td></tr>
+                  <tr><td>Surface AMM Slippage</td><td class="mono neg">&minus;$0.0200</td></tr>
+                  <tr><td>Solana Base + CU Priority</td><td class="mono neg">&minus;$0.0075</td></tr>
+                  <tr><td>SPL ATA Rent Lock (165B)</td><td class="mono muted">$0.0000 (reused ATA)</td></tr>
+                  <tr><td>Multi-Hop + Buffer Drag</td><td class="mono neg">&minus;$0.0280</td></tr>
+                  <tr><td>Jito Bundle Tip</td><td class="mono neg">&minus;$0.2250</td></tr>
+                  
+                  <tr class="total-row">
+                    <td>True Post-Fee Net-EV</td>
+                    <td class="mono num-block">-$0.1205 (-$0.12)</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div class="reason-bar badge-block-bar">
+                <div><span class="mono">GATE:</span> <code>JITO_TIP_EXCEEDS_EDGE, NEGATIVE_NET_EV</code></div>
+                <div class="mono meta-sub">BE Notional $112.50</div>
+              </div>
+            </article>
+            
+            <article class="card card-pass">
+              <div class="card-head">
+                <div>
+                  <div class="eyebrow">PRE-SIGN AUDIT &middot; <span class="route-tag route-jito">JITO BUNDLE</span></div>
+                  <h2>Case D: $45 Auto-Jito MEV Saver (Reused ATA)</h2>
+                </div>
+                <span class="badge badge-pass">PASSED</span>
+              </div>
+
+              <div class="compare-grid">
+                <div class="metric-box">
+                  <div class="metric-label">v0.1 Naive Float Quote</div>
+                  <div class="metric-val num-naive">+$0.37</div>
+                  <div class="metric-sub">Gross +$0.43 &minus; Slip $0.0540</div>
+                </div>
+                <div class="metric-box metric-box-focus">
+                  <div class="metric-label">SolGuard v0.2 Net-EV</div>
+                  <div class="metric-val num-pass">+$0.27</div>
+                  <div class="metric-sub">Notional $45.00 &middot; +60.9 bps</div>
+                </div>
+              </div>
+
+              <table class="ledger">
+                <tbody>
+                  <tr><td>Gross Edge</td><td class="mono pos">+$0.4275</td></tr>
+                  <tr><td>Surface AMM Slippage</td><td class="mono neg">&minus;$0.0540</td></tr>
+                  <tr><td>Solana Base + CU Priority</td><td class="mono neg">&minus;$0.0051</td></tr>
+                  <tr><td>SPL ATA Rent Lock (165B)</td><td class="mono muted">$0.0000 (reused ATA)</td></tr>
+                  <tr><td>Multi-Hop + Buffer Drag</td><td class="mono neg">&minus;$0.0720</td></tr>
+                  <tr><td>Jito Bundle Tip</td><td class="mono neg">&minus;$0.0225</td></tr>
+                  
+                  <tr class="total-row">
+                    <td>True Post-Fee Net-EV</td>
+                    <td class="mono num-pass">+$0.2739 (+$0.27)</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div class="reason-bar badge-pass-bar">
+                <div><span class="mono">GATE:</span> <code>NET_EV_POSITIVE_CLEARS_FLOOR, JITO_ROUTE_SELECTED_SAVES_MEV</code></div>
+                <div class="mono meta-sub">BE Notional $6.43 · MEV Saved +$0.1350</div>
               </div>
             </article>
             

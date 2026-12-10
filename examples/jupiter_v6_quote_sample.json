@@ -1,0 +1,51 @@
+{
+  "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "inAmount": "25000000",
+  "outputMint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+  "outAmount": "14829410",
+  "otherAmountThreshold": "14710774",
+  "swapMode": "ExactIn",
+  "slippageBps": 80,
+  "priceImpactPct": "0.0022",
+  "routePlan": [
+    {
+      "swapInfo": {
+        "ammKey": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+        "label": "Whirlpool",
+        "inputMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "outputMint": "So11111111111111111111111111111111111111112",
+        "inAmount": "25000000",
+        "outAmount": "166420000",
+        "feeAmount": "2500",
+        "feeMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+      },
+      "percent": 100
+    },
+    {
+      "swapInfo": {
+        "ammKey": "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+        "label": "Raydium CLMM",
+        "inputMint": "So11111111111111111111111111111111111111112",
+        "outputMint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+        "inAmount": "166420000",
+        "outAmount": "29481000",
+        "feeAmount": "41605",
+        "feeMint": "So11111111111111111111111111111111111111112"
+      },
+      "percent": 100
+    },
+    {
+      "swapInfo": {
+        "ammKey": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
+        "label": "Meteora DLMM",
+        "inputMint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+        "outputMint": "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+        "inAmount": "29481000",
+        "outAmount": "14829410",
+        "feeAmount": "29481",
+        "feeMint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"
+      },
+      "percent": 100
+    }
+  ]
+}
